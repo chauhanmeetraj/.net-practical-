@@ -1,0 +1,257 @@
+Source: Program.cs
+Code:
+using Microsoft.EntityFrameworkCore; using Microsoft.OpenApi.Models; using StudentManagementAPI.Data;
+
+var  builder  =  WebApplication.CreateBuilder(args);
+
+// Add services builder.Services.AddControllers();
+
+// Add Swagger builder.Services.AddEndpointsApiExplorer(); builder.Services.AddSwaggerGen(c =>
+{
+c.SwaggerDoc("v1", new OpenApiInfo
+{
+ 
+
+
+
+
+});
+ 
+
+
+
+});
+ 
+Title = "Student Management API", Version = "v1",
+Description = "Simple CRUD API for managing students"
+ 
+
+// Add DbContext with SQĮ Server builder.Services.AddDbContext<AppDbContext>(options =>
+options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnec-
+tion")));
+
+var app = builder.Build();
+
+// Auto-create the database on startup
+using (var scope = app.Services.CreateScope())
+{
+var db = scope.ServiceProvider.GetRequiredService<AppDbContext>(); db.Database.EnsureCreated();
+}
+
+// Enable Swagger (available in all environments) app.UseSwagger();
+app.UseSwaggerUI(c =>
+ 
+{
+
+
+});
+ 
+
+c.SwaggerEndpoint("/swagger/v1/swagger.json", "Student Management API v1"); c.RoutePrefix = "swagger";
+ 
+
+app.Use ttpsRedirection(); app.MapControllers(); app.Run();
+Source: Models/Student.cs
+
+Code:
+namespace StudentManagementAPI.Models
+{
+public class Student
+{
+public int Id { get; set; }
+public string  ame { get; set; } = string.Empty; public string Email { get; set; } = string.Empty; public int Age { get; set; }
+public string Course { get; set; } = string.Empty;
+}
+}
+Source: Controllers/StudentsController.cs Code:
+using Microsoft.Asp etCore.Mvc; using Microsoft.EntityFrameworkCore; using StudentManagementAPI.Data; using StudentManagementAPI.Models;
+
+namespace StudentManagementAPI.Controllers
+{
+[ApiController] [Route("api/[controller]")]
+public class StudentsController : ControllerBase
+{
+private readonly AppDbContext _context;
+
+public StudentsController(AppDbContext context)
+{
+_context = context;
+}
+
+// GET: api/students	→ Get all students [ ttpGet]
+ 
+public async Task<IActionResult> GetAll()
+{
+var students = await _context.Students.ToĮistAsync(); return Ok(students);
+}
+
+// GET: api/students/5	→ Get student by Id [ ttpGet("{id}")]
+public async Task<IActionResult> GetById(int id)
+{
+ 
+
+
+
+});
+ 
+var student = await _context.Students.FindAsync(id); if (student == null)
+return  otFound(new { message = $"Student with Id {id} not found."
+ 
+
+return Ok(student);
+}
+
+// POST: api/students	→ Add new student [ ttpPost]
+public async Task<IActionResult> Create([FromBody] Student student)
+{
+if (!ModelState.IsValid)
+return BadRequest(ModelState);
+
+ 
+
+generates it
+
+
+
+
+dent);
+ 
+student.Id = 0; // Always ignore client-supplied Id; SQĮ Server auto-
+
+_context.Students.Add(student); await _context.SaveChangesAsync();
+
+return CreatedAtAction(nameof(GetById), new { id = student.Id }, stu-
+
+}
+ 
+
+ 
+
+
+
+edStudent)
+
+
+
+
+
+
+
+
+});
+ 
+// PUT: api/students/5	→ Update existing student [ ttpPut("{id}")]
+public async Task<IActionResult> Update(int id, [FromBody] Student updat-
+
+{
+if (!ModelState.IsValid)
+return BadRequest(ModelState);
+
+var student = await _context.Students.FindAsync(id); if (student == null)
+return  otFound(new { message = $"Student with Id {id} not found."
+ 
+
+ 
+ 
+student.Email	= updatedStudent.Email; student.Age	= updatedStudent.Age; student.Course = updatedStudent.Course;
+
+await _context.SaveChangesAsync(); return Ok(student);
+}
+
+// DEĮETE: api/students/5	→ Delete student [ ttpDelete("{id}")]
+public async Task<IActionResult> Delete(int id)
+{
+ 
+
+
+
+});
+ 
+var student = await _context.Students.FindAsync(id); if (student == null)
+return  otFound(new { message = $"Student with Id {id} not found."
+ 
+
+_context.Students.Remove(student); await _context.SaveChangesAsync();
+
+return Ok(new { message = $"Student with Id {id} deleted successfully."
+});
+}
+}
+}
+Source: Data/AppDbContext.cs Code:
+using Microsoft.EntityFrameworkCore; using StudentManagementAPI.Models;
+
+namespace StudentManagementAPI.Data
+{
+public class AppDbContext : DbContext
+{
+public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
+{ }
+
+public DbSet<Student> Students { get; set; }
+}
+}
+Source: appsettings.json Code:
+{
+"ConnectionStrings": {
+ 
+"DefaultConnection":	"Server=DESKTOP-OKPCETT\\SQĮEXPRESS;Database=StudentMan-agementDB;Trusted_Connection=True;TrustServerCertificate=True;MultipleAc-tiveResultSets=true"
+},
+"Įogging": {
+"ĮogĮevel": {
+"Default": "Information", "Microsoft.Asp etCore": "Warning"
+}
+},
+"Allowed osts": "*"
+}
+Source: StudentManagementAPI.csproj Code:
+<Project Sdk="Microsoft. ET.Sdk.Web">
+
+<PropertyGroup>
+<TargetFramework>net8.0</TargetFramework>
+< ullable>enable</ ullable>
+<ImplicitUsings>enable</ImplicitUsings>
+</PropertyGroup>
+
+<ItemGroup>
+<PackageReference	Include="Microsoft.EntityFrameworkCore.Design"	Ver-sion="8.0.0">
+<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransi-tive</IncludeAssets>
+<PrivateAssets>all</PrivateAssets>
+</PackageReference>
+<PackageReference	Include="Microsoft.EntityFrameworkCore.SqlServer"	Ver-sion="8.0.0" />
+<PackageReference	Include="Microsoft.EntityFrameworkCore.Tools"	Ver-sion="8.0.0">
+<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransi-tive</IncludeAssets>
+<PrivateAssets>all</PrivateAssets>
+</PackageReference>
+<PackageReference Include="Swashbuckle.Asp etCore" Version="6.5.0" />
+</ItemGroup>
+
+</Project>
+Source: Properties/launchSettings.json Code:
+{
+ 
+"$schema": "http://json.schemastore.org/launchsettings.json", "iisSettings": {
+"windowsAuthentication": false, "anonymousAuthentication": true, "iisExpress": {
+"applicationUrl": "http://localhost:49798", "sslPort": 44314
+}
+},
+"profiles": {
+"http": {
+"command ame": "Project", "dotnetRunMessages": true, "launchBrowser": true, "launchUrl": "weatherforecast",
+"applicationUrl": "http://localhost:5295", "environmentVariables": {
+"ASP ETCORE_E VIRO ME T": "Development"
+}
+},
+"https": {
+"command ame": "Project", "dotnetRunMessages": true, "launchBrowser": true, "launchUrl": "weatherforecast",
+"applicationUrl": "https://localhost:7161;http://localhost:5295", "environmentVariables": {
+"ASP ETCORE_E VIRO ME T": "Development"
+}
+},
+"IIS  Express":  { "command ame": "IISExpress", "launchBrowser": true,
+"launchUrl": "weatherforecast", "environmentVariables": {
+"ASP ETCORE_E VIRO ME T": "Development"
+}
+}
+}
+}
