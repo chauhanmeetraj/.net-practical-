@@ -1,0 +1,276 @@
+
+<%@ Page Title="Dashboard" Language="C#" MasterPageFile="~/Site.Master" AutoEventWireup="true" CodeFile="Dashboard.aspx.cs" Inherits="Dashboard" %>
+<asp:Content ID="Content1" ContentPlaceHolderID="MainContent" runat="server">
+    <div class="page-heading">
+        <div><p class="eyebrow">PLACEMENT OVERVIEW</p><h1>Student Placement Dashboard</h1>
+        <p class="muted">Track student placement status, companies and package details.</p></div>
+        <a class="report-link" href="CrystalReport.aspx">View Crystal Report →</a>
+    </div>
+    <div class="stats">
+        <div class="stat"><span>Total Students</span><strong><asp:Label ID="lblTotal" runat="server" /></strong></div>
+        <div class="stat"><span>Placed Students</span><strong><asp:Label ID="lblPlaced" runat="server" /></strong></div>
+        <div class="stat"><span>Placement Rate</span><strong><asp:Label ID="lblRate" runat="server" /></strong></div>
+        <div class="stat"><span>Average Package</span><strong><asp:Label ID="lblAverage" runat="server" /></strong></div>
+    </div>
+    <section class="panel">
+        <div class="panel-head"><div><h2>Placement Records</h2><p class="muted">Filter records by department.</p></div>
+            <asp:DropDownList ID="ddlDepartment" runat="server" AutoPostBack="true" OnSelectedIndexChanged="ddlDepartment_SelectedIndexChanged" CssClass="select" />
+        </div>
+        <asp:GridView ID="gvStudents" runat="server" AutoGenerateColumns="False"
+            DataKeyNames="StudentId" CssClass="data-grid" GridLines="None"
+            OnSelectedIndexChanged="gvStudents_SelectedIndexChanged">
+            <Columns>
+                <asp:CommandField ShowSelectButton="True" SelectText="View" />
+                <asp:BoundField DataField="StudentId" HeaderText="ID" />
+                <asp:BoundField DataField="StudentName" HeaderText="Student Name" />
+                <asp:BoundField DataField="Department" HeaderText="Department" />
+                <asp:BoundField DataField="CompanyName" HeaderText="Company" />
+                <asp:BoundField DataField="PackageLPA" HeaderText="Package (LPA)" DataFormatString="{0:0.00}" />
+                <asp:BoundField DataField="Status" HeaderText="Status" />
+            </Columns>
+            <EmptyDataTemplate>No placement records found.</EmptyDataTemplate>
+        </asp:GridView>
+    </section>
+    <section class="panel details-panel">
+        <h2>Student Details</h2>
+        <asp:DetailsView ID="dvStudent" runat="server" AutoGenerateRows="true" CssClass="details"
+            GridLines="None" EmptyDataText="Select a student using the View link above." />
+    </section>
+</asp:Content>
+
+
+
+Source: Dashboard.aspx.cs
+Code: 
+using System;
+using System.Configuration;
+using System.Data;
+using System.Data.SqlClient;
+using System.Web.UI.WebControls;
+
+public partial class Dashboard : System.Web.UI.Page
+{
+    private string ConnectionString
+    {
+        get
+        {
+            return ConfigurationManager.ConnectionStrings["PlacementDB"].ConnectionString;
+        }
+    }
+    protected void Page_Load(object sender, EventArgs e)
+    {
+        if (!IsPostBack)
+        {
+            BindDepartments();
+            BindDashboard();
+            BindStudents();
+        }
+    }
+
+    private DataTable GetTable(string sql, params SqlParameter[] parameters)
+    {
+        using (SqlConnection con = new SqlConnection(ConnectionString))
+        using (SqlCommand cmd = new SqlCommand(sql, con))
+        using (SqlDataAdapter da = new SqlDataAdapter(cmd))
+        {
+            if (parameters != null) cmd.Parameters.AddRange(parameters);
+            DataTable dt = new DataTable();
+            da.Fill(dt);
+            return dt;
+        }
+    }
+
+    private void BindDepartments()
+    {
+        DataTable dt = GetTable("SELECT DISTINCT Department FROM dbo.Students ORDER BY Department");
+        ddlDepartment.DataSource = dt;
+        ddlDepartment.DataTextField = "Department";
+        ddlDepartment.DataValueField = "Department";
+        ddlDepartment.DataBind();
+        ddlDepartment.Items.Insert(0, new ListItem("All Departments", ""));
+    }
+
+    private void BindDashboard()
+    {
+        DataTable dt = GetTable(@"SELECT COUNT(*) TotalStudents,
+            SUM(CASE WHEN Status='Placed' THEN 1 ELSE 0 END) PlacedStudents,
+            AVG(CASE WHEN Status='Placed' THEN PackageLPA END) AveragePackage
+            FROM dbo.Students");
+        int total = Convert.ToInt32(dt.Rows[0]["TotalStudents"]);
+        int placed = dt.Rows[0]["PlacedStudents"] == DBNull.Value ? 0 : Convert.ToInt32(dt.Rows[0]["PlacedStudents"]);
+        decimal avg = dt.Rows[0]["AveragePackage"] == DBNull.Value ? 0 : Convert.ToDecimal(dt.Rows[0]["AveragePackage"]);
+        lblTotal.Text = total.ToString();
+        lblPlaced.Text = placed.ToString();
+        lblRate.Text = (total == 0 ? 0 : placed * 100.0 / total).ToString("0.0") + "%";
+        lblAverage.Text = "₹" + avg.ToString("0.00") + " LPA";
+    }
+
+    private void BindStudents()
+    {
+        string sql = "SELECT StudentId, StudentName, Department, CompanyName, PackageLPA, Status FROM dbo.Students";
+        if (!String.IsNullOrEmpty(ddlDepartment.SelectedValue))
+        {
+            sql += " WHERE Department=@Department";
+            gvStudents.DataSource = GetTable(sql + " ORDER BY StudentId",
+                new SqlParameter("@Department", ddlDepartment.SelectedValue));
+        }
+        else gvStudents.DataSource = GetTable(sql + " ORDER BY StudentId");
+        gvStudents.DataBind();
+        dvStudent.DataSource = null;
+        dvStudent.DataBind();
+    }
+
+    protected void ddlDepartment_SelectedIndexChanged(object sender, EventArgs e) { BindStudents(); }
+
+    protected void gvStudents_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        int id = Convert.ToInt32(gvStudents.SelectedDataKey.Value);
+        DataTable dt = GetTable("SELECT * FROM dbo.Students WHERE StudentId=@Id", new SqlParameter("@Id", id));
+        dvStudent.DataSource = dt;
+        dvStudent.DataBind();
+    }
+}
+
+Source: CrystalReport.aspx
+Code: 
+<%@ Page Title="Crystal Report" Language="C#" MasterPageFile="~/Site.Master" AutoEventWireup="true" CodeFile="CrystalReport.aspx.cs" Inherits="CrystalReportPage" %>
+<asp:Content ID="Content1" ContentPlaceHolderID="MainContent" runat="server">
+    <p class="eyebrow">REPORTING</p>
+    <h1>Placement Summary Report</h1>
+    <p class="muted">Crystal Reports viewer for placement records.</p>
+    <asp:Label ID="lblMessage" runat="server" CssClass="notice" />
+    <CR:CrystalReportViewer ID="CrystalReportViewer1" runat="server"
+        AutoDataBind="true" ToolPanelView="None" HasCrystalLogo="false"
+        HasExportButton="true" HasPrintButton="true" Width="100%" Height="700px" />
+</asp:Content>
+
+
+
+
+Source: CrystalReport.aspx.cs
+Code: 
+using System;
+using System.IO;
+using CrystalDecisions.CrystalReports.Engine;
+using CrystalDecisions.Shared;
+
+public partial class CrystalReportPage : System.Web.UI.Page
+{
+    private ReportDocument report;
+
+    protected void Page_Load(object sender, EventArgs e)
+    {
+        string reportPath = Server.MapPath("~/PlacementSummary.rpt");
+        if (!File.Exists(reportPath))
+        {
+            lblMessage.Text = "Create PlacementSummary.rpt using the Crystal Reports designer. See README.txt for the exact steps.";
+            CrystalReportViewer1.Visible = false;
+            return;
+        }
+
+        if (!IsPostBack)
+        {
+            report = new ReportDocument();
+            report.Load(reportPath);
+            CrystalReportViewer1.ReportSource = report;
+            Session["PlacementReport"] = report;
+        }
+        else
+        {
+            report = Session["PlacementReport"] as ReportDocument;
+            if (report != null) CrystalReportViewer1.ReportSource = report;
+        }
+    }
+
+    protected void Page_Unload(object sender, EventArgs e)
+    {
+        // Keep the report in Session for viewer paging/export postbacks.
+        // Dispose it when the session ends in a production application.
+    }
+}
+
+Source: Site.Master
+Code: 
+<%@ Master Language="C#" AutoEventWireup="true" CodeFile="Site.master.cs" Inherits="SiteMaster" %>
+<!DOCTYPE html>
+<html>
+<head runat="server">
+    <title>Placement Dashboard - Practical 9</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link href="Content/Site.css" rel="stylesheet" />
+    <asp:ContentPlaceHolder ID="HeadContent" runat="server" />
+</head>
+<body>
+<form id="form1" runat="server">
+    <header class="topbar">
+        <div class="brand">Placement Dashboard <span>Practical 9</span></div>
+        <nav><a href="Dashboard.aspx">Dashboard</a><a href="CrystalReport.aspx">Crystal Report</a></nav>
+    </header>
+    <main class="container">
+        <asp:ContentPlaceHolder ID="MainContent" runat="server" />
+    </main>
+    <footer>Placement Management System | ASP.NET Data Controls &amp; Crystal Reports</footer>
+</form>
+</body>
+</html>
+Source: Site.Master.cs
+Code: 
+using System;
+public partial class SiteMaster : System.Web.UI.MasterPage
+{
+    protected void Page_Load(object sender, EventArgs e) { }
+}
+Source: Web.config
+Code: 
+<?xml version="1.0"?>
+<configuration>
+	<connectionStrings>
+		<add name="PlacementDB"
+			 connectionString="Data Source=DESKTOP-OKPCETT\SQLEXPRESS;Initial Catalog=PlacementDB;Integrated Security=True"
+			 providerName="System.Data.SqlClient" />
+	</connectionStrings>
+
+	<system.web>
+		<compilation debug="true" targetFramework="4.8" />
+		<httpRuntime targetFramework="4.8" />
+		<pages controlRenderingCompatibilityVersion="4.0" />
+	</system.web>
+</configuration>
+Source: PlacementDB.sql
+Code: 
+IF DB_ID('PlacementDB') IS NULL
+    CREATE DATABASE PlacementDB;
+GO
+USE PlacementDB;
+GO
+IF OBJECT_ID('dbo.Students', 'U') IS NOT NULL DROP TABLE dbo.Students;
+GO
+CREATE TABLE dbo.Students
+(
+    StudentId INT IDENTITY(1,1) PRIMARY KEY,
+    StudentName NVARCHAR(100) NOT NULL,
+    Department NVARCHAR(50) NOT NULL,
+    Email NVARCHAR(120) NULL,
+    CompanyName NVARCHAR(100) NULL,
+    PackageLPA DECIMAL(6,2) NULL,
+    PlacementDate DATE NULL,
+    Status NVARCHAR(20) NOT NULL
+);
+GO
+INSERT INTO dbo.Students
+(StudentName, Department, Email, CompanyName, PackageLPA, PlacementDate, Status)
+VALUES
+('Aarav Patel','Computer','aarav@example.com','TCS',4.50,'2026-03-12','Placed'),
+('Diya Shah','Computer','diya@example.com','Infosys',5.20,'2026-03-18','Placed'),
+('Krish Mehta','IT','krish@example.com','Wipro',4.00,'2026-04-02','Placed'),
+('Anaya Desai','Computer','anaya@example.com',NULL,NULL,NULL,'Not Placed'),
+('Reyansh Joshi','IT','reyansh@example.com','Capgemini',4.80,'2026-04-10','Placed'),
+('Ira Trivedi','Mechanical','ira@example.com',NULL,NULL,NULL,'Not Placed'),
+('Vivaan Parmar','Civil','vivaan@example.com','L&T',3.80,'2026-04-15','Placed'),
+('Myra Dave','Computer','myra@example.com','Microsoft',12.00,'2026-04-20','Placed'),
+('Advik Rana','Mechanical','advik@example.com',NULL,NULL,NULL,'Not Placed'),
+('Sara Vyas','IT','sara@example.com','Accenture',4.20,'2026-04-25','Placed');
+GO
+Source: Content/Site.css
+Code: 
+*{box-sizing:border-box}body{margin:0;background:#f5f7fb;color:#172033;font-family:Segoe UI,Arial,sans-serif}.topbar{height:68px;background:#fff;border-bottom:1px solid #e5e9f0;display:flex;align-items:center;justify-content:space-between;padding:0 6%;}.brand{font-weight:700;font-size:19px}.brand span{font-size:11px;color:#64748b;background:#eef2f7;padding:5px 8px;border-radius:5px;margin-left:8px}.topbar nav{display:flex;gap:24px}.topbar a{color:#344256;text-decoration:none;font-size:14px}.container{max-width:1180px;margin:34px auto;padding:0 22px;min-height:78vh}.page-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.eyebrow{font-size:11px;letter-spacing:1.5px;color:#64748b;font-weight:700;margin:0 0 8px}h1{font-size:29px;margin:0 0 8px}h2{font-size:18px;margin:0 0 6px}.muted{color:#718096;font-size:14px;margin:0}.report-link{color:#2457a7;text-decoration:none;font-weight:600;font-size:14px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px}.stat,.panel{background:#fff;border:1px solid #e6eaf0;border-radius:10px;box-shadow:0 2px 8px rgba(20,35,60,.035)}.stat{padding:20px}.stat span{display:block;color:#64748b;font-size:13px;margin-bottom:10px}.stat strong{font-size:25px}.panel{padding:22px;margin-bottom:20px}.panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}.select{padding:9px 12px;border:1px solid #d8dee8;border-radius:6px;background:#fff;color:#253247}.data-grid{width:100%;border-collapse:collapse;font-size:13px}.data-grid th{text-align:left;background:#f6f8fb;color:#58677c;font-weight:600;padding:12px}.data-grid td{padding:13px 12px;border-bottom:1px solid #edf0f4}.data-grid a{color:#2457a7;text-decoration:none;font-weight:600}.details{border-collapse:collapse;width:100%;max-width:650px}.details td{padding:10px 12px;border-bottom:1px solid #edf0f4}.details td:first-child{font-weight:600;color:#526176;width:180px}.notice{display:block;margin:16px 0;padding:12px 14px;background:#fff8e8;border:1px solid #f0dfb5;border-radius:7px;color:#76551b}footer{text-align:center;padding:22px;color:#8290a3;font-size:12px;border-top:1px solid #e5e9f0;background:#fff}@media(max-width:750px){.stats{grid-template-columns:repeat(2,1fr)}.page-heading{align-items:flex-start;gap:18px;flex-direction:column}.topbar{padding:0 18px}.topbar nav{gap:12px}}
